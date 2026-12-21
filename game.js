@@ -564,7 +564,66 @@ function newGame(mode, vi, net) {
   };
   racks = [new Map(), new Map()];
   updateHUD(); updateSpinUI();
-  showToast(cur().ai ? `${cur().name} breaks` : 'Drag the table to aim · Pull your cue down and let go to shoot', cur().ai ? 2000 : 4500);
+  const hint = () => showToast(cur().ai ? `${cur().name} breaks` : 'Drag the table to aim · Pull your cue down and let go to shoot', cur().ai ? 2000 : 4500);
+  // vs the computer the game waits for the intro; online it never holds the game (the friend's shot must not be missed)
+  if (mode === 'ai' || mode === 'online') { if (mode === 'ai') G.phase = 'intro'; showMatchup(v, () => { if (G && G.phase === 'intro') G.phase = 'aim'; hint(); }); }
+  else hint();
+}
+
+// ----- match-up screen: the two players are matched, each pays the entry and it goes into the prize pot -----
+function showMatchup(v, done) {
+  const old = $('matchup'); if (old) old.remove();
+  const [me, opp] = G.players, coin = '<i class="badge c">C</i>';
+  const el = document.createElement('div'); el.id = 'matchup';
+  el.style.setProperty('--mu1', v.bg ? v.bg[0] : '#2a5aa0'); el.style.setProperty('--mu2', v.bg ? v.bg[1] : '#0b1e3c');
+  const card = (p, side) => `<div class="mu-p ${side}"><div class="avatar mu-ava"></div><div class="mu-name">${netEsc(p.name)}</div>
+    <div class="mu-lvl"><span class="star">★</span>Level ${p.level || 1}</div><div class="mu-fee">${coin}<b>−${fmt(v.fee)}</b></div></div>`;
+  el.innerHTML = `<div class="mu-bg"></div><div class="mu-half l"></div><div class="mu-half r"></div><div class="mu-slash"></div><div class="mu-venue">${netEsc(v.name)}</div>
+    <div class="mu-row">${card(me, 'left')}<div class="mu-mid"><div class="mu-vs">VS</div>
+      <div class="mu-pot"><span>Prize</span><b>${coin}<em>0</em></b></div></div>${card(opp, 'right')}</div>
+    <div class="mu-tap">Tap to start</div>`;
+  $('game').appendChild(el);
+  if (v.art) el.querySelector('.mu-bg').style.backgroundImage = `url(${v.art})`;
+  setAvatar(el.querySelector('.left .mu-ava'), me);
+  // the computer's player is "found" first: names roll for a moment, then it locks on
+  const oAva = el.querySelector('.right .mu-ava'), oName = el.querySelector('.right .mu-name'), oLvl = el.querySelector('.right .mu-lvl');
+  let rolls = 0, roll = null;
+  if (!opp.remote) {
+    el.classList.add('finding');
+    roll = setInterval(() => { const n = AI_NAMES[(rolls++ * 5) % AI_NAMES.length];
+      setAvatar(oAva, { name: n, color: AV_COLORS[rolls % AV_COLORS.length] }); oName.textContent = n; oLvl.lastChild.textContent = 'Searching…'; }, 90);
+  } else setAvatar(oAva, opp);
+  const timers = [];
+  const at = (ms, fn) => timers.push(setTimeout(fn, ms));
+  const found = () => { if (roll) { clearInterval(roll); roll = null; }
+    setAvatar(oAva, opp); oName.textContent = opp.name; oLvl.lastChild.textContent = 'Level ' + (opp.level || 1);
+    el.classList.remove('finding'); el.classList.add('found'); sfx('clack', 0.8); };
+  at(roll ? 1100 : 200, found);
+  at(1500, () => { el.classList.add('vs'); sfx('cushion', 0.9); });
+  // each player's entry flies into the pot
+  at(1900, () => {
+    const pot = el.querySelector('.mu-pot b').getBoundingClientRect(), em = el.querySelector('.mu-pot em');
+    el.querySelectorAll('.mu-fee').forEach((f, side) => {
+      const r = f.getBoundingClientRect(); f.classList.add('paid');
+      for (let k = 0; k < 5; k++) {
+        const c = document.createElement('i'); c.className = 'badge c mu-coin'; c.textContent = 'C';
+        c.style.left = (r.left + 6) + 'px'; c.style.top = (r.top + r.height / 2 - 11) + 'px';
+        c.style.setProperty('--dx', (pot.left + 4 - r.left - 6) + 'px'); c.style.setProperty('--dy', (pot.top + pot.height / 2 - r.top - r.height / 2) + 'px');
+        c.style.animationDelay = (k * 70 + side * 35) + 'ms'; el.appendChild(c);
+        setTimeout(() => c.remove(), 900 + k * 70);
+      }
+    });
+    sfx('coin');
+    const t0 = performance.now(), D = 700;
+    const tick = () => { const k = Math.min(1, (performance.now() - t0 - 350) / D);
+      em.textContent = fmt(Math.max(0, Math.round(v.prize * k))); if (k < 1 && el.isConnected) requestAnimationFrame(tick); else { em.textContent = fmt(v.prize); el.classList.add('full'); } };
+    requestAnimationFrame(tick);
+  });
+  let closed = false;
+  const close = () => { if (closed) return; closed = true; timers.forEach(clearTimeout); if (roll) clearInterval(roll);
+    el.classList.add('out'); setTimeout(() => el.remove(), 400); done(); };
+  at(4200, close);
+  at(700, () => el.addEventListener('pointerdown', () => { if (!el.classList.contains('found')) found(); close(); }));
 }
 
 // ====================== PHYSICS ======================
