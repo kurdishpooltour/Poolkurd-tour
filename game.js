@@ -3970,7 +3970,7 @@ if (window.ResizeObserver) new ResizeObserver(() => { if (screen === 'game') res
 renderMenu();
 requestAnimationFrame(frame);
 
-// ----- splash / loading screen: the Kurdish ball juggles 5 balls (picture: splash-circus.webp) -----
+// ----- splash / loading screen: the Kurdish ball juggles 5 balls (picture: splash-circus2.webp, arms + gloves drawn here) -----
 (() => {
   const sp = $('splash'), fill = $('loadFill'), pct = $('loadPct'), cv = $('circus');
   if (!sp || !cv) return;
@@ -3978,22 +3978,46 @@ requestAnimationFrame(frame);
   let done = false, holding = false, holdT = null;
   const close = () => { if (done) return; done = true; sp.classList.add('hide'); setTimeout(() => sp.remove(), 700); };
   // all positions below are pixels of the picture (1439 x 701)
-  const pic = new Image(); pic.src = 'splash-circus.webp';
+  const pic = new Image(); pic.src = 'splash-circus2.webp';
   const IW = 1439, IH = 701, BOX = [430, 105, 1010, 695];          // juggler + title area that must stay on screen
-  const LH = [595.5, 298], RH = [812, 352];                         // left glove throws, right glove catches
-  const ARC = [LH, [629.5, 198.5], [704.5, 140.5], [803, 180], [840, 274], RH];   // the spots the balls had in the picture
-  const BODY = [718, 306, 77], BR = 18.5, TOUR = [700, 505, 830, 575];
+  const LH = [595.5, 300], RH = [840.5, 300], SH_L = [646, 330], SH_R = [790, 330];   // ball-in-hand spots, shoulders
+  const MID = [[629.5, 198.5], [704.5, 140.5], [803, 180]];         // the high throw passes the spots the balls had in the picture
+  const BODY = [718, 306, 77], BR = 18.5, TRIP = 5500, TOUR = [700, 505, 830, 575];   // TRIP = ms for one full trip of a ball
   const COLS = ['#f05a12', '#ffc21a', '#1fa24a', '#1f6fe0', '#8a2be2'];
   const cr = (p0, p1, p2, p3, t) => [0, 1].map(k => 0.5 * (2 * p1[k] + (p2[k] - p0[k]) * t
     + (2 * p0[k] - 5 * p1[k] + 4 * p2[k] - p3[k]) * t * t + (3 * p1[k] - p0[k] - 3 * p2[k] + p3[k]) * t * t * t));
-  const onArc = q => { const n = ARC.length - 1, s = Math.min(n - 1e-6, q * n), i = Math.floor(s), P = k => ARC[Math.max(0, Math.min(n, k))];
+  const spline = (pts, q) => { const n = pts.length - 1, s = Math.min(n - 1e-6, q * n), i = Math.floor(s), P = k => pts[Math.max(0, Math.min(n, k))];
     return cr(P(i - 1), P(i), P(i + 1), P(i + 2), s - i); };
+  const frac = v => ((v % 1) + 1) % 1, add = (p, o) => [p[0] + o[0], p[1] + o[1]];
+  // hands scoop: catch high, carry down, swing up and let go. side: +1 left hand, -1 right hand
+  const handOff = (side, u) => [side * 3.5 * Math.sin(2 * Math.PI * u), -7 * Math.cos(2 * Math.PI * u)];
+  const handsAt = G => ({ L: add(LH, handOff(1, frac(G * 5))), R: add(RH, handOff(-1, frac(G * 5 - 3.5))) });
   const ballAt = p => {                       // one trip of a ball, p = 0..1
-    if (p < 0.2) return [LH[0], LH[1], false];                         // resting in the left glove
-    if (p < 0.75) return [...onArc((p - 0.2) / 0.55), false];          // flipped up over the head
-    if (p < 0.8) return [RH[0], RH[1], false];                         // caught by the right glove
-    const q = (p - 0.8) / 0.2;                                         // passed back behind the body
-    return [RH[0] + (LH[0] - RH[0]) * q, RH[1] + (LH[1] - RH[1]) * q + Math.sin(Math.PI * q) * 12, true];
+    if (p < 0.2) return { hand: 'L' };                                                   // held in the left glove
+    if (p < 0.7) { const [x, y] = spline([add(LH, handOff(1, 1)), ...MID, add(RH, handOff(-1, 0))], (p - 0.2) / 0.5); return { x, y }; }   // thrown high
+    if (p < 0.85) return { hand: 'R' };                                                  // caught and held in the right glove
+    const q = (p - 0.85) / 0.15, A = add(RH, handOff(-1, 0.75)), B = add(LH, handOff(1, 0));   // passed back behind the body
+    return { x: A[0] + (B[0] - A[0]) * q, y: A[1] + (B[1] - A[1]) * q + Math.sin(Math.PI * q) * 16, behind: true };
+  };
+  const arm = (g, sh, h, side) => {
+    const w = [h[0] + side * 15, h[1] + 16], cx = (sh[0] + w[0]) / 2 + side * 4, cy = Math.max(sh[1], w[1]);   // wrist, elbow bend
+    g.lineCap = 'round'; g.strokeStyle = '#1c1c1c'; g.lineWidth = 7.5;
+    g.beginPath(); g.moveTo(sh[0], sh[1]); g.quadraticCurveTo(cx, cy + 16, w[0], w[1]); g.stroke();
+    g.strokeStyle = 'rgba(255,255,255,.18)'; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(sh[0], sh[1] - 2); g.quadraticCurveTo(cx, cy + 13, w[0], w[1] - 2); g.stroke();
+  };
+  const glovePart = (g, h, side, front) => {  // back: cuff + palm under the ball; front: curled fingers + thumb
+    g.save(); g.translate(h[0], h[1]); g.scale(side, 1); g.strokeStyle = '#4a4a52'; g.lineWidth = 1.6;
+    if (!front) {
+      const gr = g.createLinearGradient(0, 4, 0, 30); gr.addColorStop(0, '#ffffff'); gr.addColorStop(1, '#d6d6dc'); g.fillStyle = gr;
+      g.beginPath(); g.ellipse(13, 24, 8, 6.5, -.4, 0, 7); g.fill(); g.stroke();
+      g.beginPath(); g.ellipse(1, 16, 17, 9.5, .12, 0, 7); g.fill(); g.stroke();
+    } else {
+      g.fillStyle = '#fbfbfd';
+      for (const [x, y, r] of [[-15, 6, .6], [-17, -1, .3], [-16, -8, .1]]) { g.beginPath(); g.ellipse(x, y, 5, 7.5, r, 0, 7); g.fill(); g.stroke(); }
+      g.beginPath(); g.ellipse(15, 2, 4.6, 8.5, -.35, 0, 7); g.fill(); g.stroke();
+    }
+    g.restore();
   };
   const dark = (hex, k) => { const n = parseInt(hex.slice(1), 16), f = v => Math.round(v * (1 - k)); return `rgb(${f(n >> 16)},${f(n >> 8 & 255)},${f(n & 255)})`; };
   const ball = (g, x, y, col) => {
@@ -4012,12 +4036,15 @@ requestAnimationFrame(frame);
     const s = Math.max(Math.min(W / (BOX[2] - BOX[0]), H / (BOX[3] - BOX[1])), W / (IW - 30), H / IH) * d;
     const ox = cv.width / 2 - (BOX[0] + BOX[2]) / 2 * s, oy = -BOX[1] * s;
     g.setTransform(s, 0, 0, s, ox, oy); g.drawImage(pic, 0, 0);
-    const base = (t - t0) / 2600;
-    COLS.forEach((col, i) => {
-      const [x, y, behind] = ballAt(((base + i / COLS.length) % 1 + 1) % 1);
-      if (!behind) return ball(g, x, y, col);
-      g.save(); g.beginPath(); g.rect(0, 0, IW, IH); g.moveTo(BODY[0] + BODY[2], BODY[1]); g.arc(BODY[0], BODY[1], BODY[2], 0, Math.PI * 2, true); g.clip('evenodd'); ball(g, x, y, col); g.restore();
-    });
+    const G = (t - t0) / TRIP, hd = handsAt(G), held = {}, free = [];
+    COLS.forEach((col, i) => { const b = ballAt(frac(G + i / COLS.length)); if (b.hand) held[b.hand] = col; else free.push({ ...b, col }); });
+    free.filter(b => b.behind).forEach(b => { g.save(); g.beginPath(); g.rect(0, 0, IW, IH); g.moveTo(BODY[0] + BODY[2], BODY[1]);
+      g.arc(BODY[0], BODY[1], BODY[2], 0, Math.PI * 2, true); g.clip('evenodd'); ball(g, b.x, b.y, b.col); g.restore(); });
+    arm(g, SH_L, hd.L, 1); arm(g, SH_R, hd.R, -1);
+    for (const [k, side] of [['L', 1], ['R', -1]]) {
+      glovePart(g, hd[k], side, false); if (held[k]) ball(g, hd[k][0], hd[k][1], held[k]); glovePart(g, hd[k], side, true);
+    }
+    free.filter(b => !b.behind).forEach(b => ball(g, b.x, b.y, b.col));
     const css = v => v / d + 'px';            // battery right under "Live Tour", touch area over "Tour"
     $('battWrap').style.top = css(oy + 590 * s);
     if (tour) Object.assign(tour.style, { left: css(ox + TOUR[0] * s), top: css(oy + TOUR[1] * s),
