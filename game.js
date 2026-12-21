@@ -545,7 +545,7 @@ function rack(order) {
   return balls;
 }
 
-function newGame(mode, vi, net) {
+function newGame(mode, vi, net, aiOpp) {
   const v = VENUES[vi];
   $('game').dataset.floor = v.rug || '';     // each café has its own floor colour
   G = {
@@ -555,7 +555,7 @@ function newGame(mode, vi, net) {
          { name: net.opp.name, group: null, ai: true, remote: true, cue: net.opp.cue, photo: net.opp.photo, color: '#c0392b', level: net.opp.level }]
       : mode === 'ai'
       ? [{ name: S.name, group: null, ai: false, photo: S.photo, color: '#2f6fd8', level: S.level, cue: S.cue },
-         { name: pick(AI_NAMES), group: null, ai: true, cue: CUES[0].id, photo: null, color: pick(AV_COLORS), level: v.level + Math.floor(Math.random() * 4) }]
+         aiOpp || makeAiOpp(v)]
       : [{ name: S.name, group: null, ai: false, photo: S.photo, color: '#2f6fd8', level: S.level, cue: S.cue },
          { name: 'Player 2', group: null, ai: false, cue: CUES[0].id, photo: null, color: '#c0392b', level: '' }],
     turn: net ? net.turn : Math.random() < 0.5 ? 0 : 1,
@@ -564,66 +564,73 @@ function newGame(mode, vi, net) {
   };
   racks = [new Map(), new Map()];
   updateHUD(); updateSpinUI();
-  const hint = () => showToast(cur().ai ? `${cur().name} breaks` : 'Drag the table to aim · Pull your cue down and let go to shoot', cur().ai ? 2000 : 4500);
-  // vs the computer the game waits for the intro; online it never holds the game (the friend's shot must not be missed)
-  if (mode === 'ai' || mode === 'online') { if (mode === 'ai') G.phase = 'intro'; showMatchup(v, () => { if (G && G.phase === 'intro') G.phase = 'aim'; hint(); }); }
-  else hint();
+  showToast(cur().ai ? `${cur().name} breaks` : 'Drag the table to aim · Pull your cue down and let go to shoot', cur().ai ? 2000 : 4500);
 }
+const makeAiOpp = v => ({ name: pick(AI_NAMES), group: null, ai: true, cue: CUES[0].id, photo: null, color: pick(AV_COLORS), level: v.level + Math.floor(Math.random() * 4) });
 
-// ----- match-up screen: the two players are matched, each pays the entry and it goes into the prize pot -----
-function showMatchup(v, done) {
+// ----- match-up screen: the two players are matched, each one agrees to play and pays the entry,
+// the entries go into the prize pot, then the game starts. Returns controls for online play.
+function matchupAsk(v, me, opp, o) {
   const old = $('matchup'); if (old) old.remove();
-  const [me, opp] = G.players, coin = '<i class="badge c">C</i>';
+  const coin = '<i class="badge c">C</i>', OK = '<span class="mu-ok">✓</span>';
   const el = document.createElement('div'); el.id = 'matchup';
   el.style.setProperty('--mu1', v.bg ? v.bg[0] : '#2a5aa0'); el.style.setProperty('--mu2', v.bg ? v.bg[1] : '#0b1e3c');
   const card = (p, side) => `<div class="mu-p ${side}"><div class="avatar mu-ava"></div><div class="mu-name">${netEsc(p.name)}</div>
-    <div class="mu-lvl"><span class="star">★</span>Level ${p.level || 1}</div><div class="mu-fee">${coin}<b>−${fmt(v.fee)}</b></div></div>`;
-  el.innerHTML = `<div class="mu-bg"></div><div class="mu-half l"></div><div class="mu-half r"></div><div class="mu-slash"></div><div class="mu-venue">${netEsc(v.name)}</div>
+    <div class="mu-lvl"><span class="star">★</span><span class="mu-lv">Level ${p.level || 1}</span></div><div class="mu-fee">${coin}<b>${fmt(v.fee)}</b></div>
+    <div class="mu-st">Deciding…</div></div>`;
+  el.innerHTML = `<div class="mu-bg"></div><div class="mu-half l"></div><div class="mu-half r"></div><div class="mu-slash"></div>
+    <div class="mu-venue">${netEsc(v.name)}</div>
     <div class="mu-row">${card(me, 'left')}<div class="mu-mid"><div class="mu-vs">VS</div>
-      <div class="mu-pot"><span>Prize</span><b>${coin}<em>0</em></b></div></div>${card(opp, 'right')}</div>
-    <div class="mu-tap">Tap to start</div>`;
-  $('game').appendChild(el);
+      <div class="mu-pot"><span>Prize</span><b>${coin}<em>${fmt(v.prize)}</em></b></div></div>${card(opp, 'right')}</div>
+    <div class="mu-ask"><button class="mu-no">Back</button><button class="mu-yes">Play ${coin}${fmt(v.fee)}</button></div>`;
+  document.body.appendChild(el);
   if (v.art) el.querySelector('.mu-bg').style.backgroundImage = `url(${v.art})`;
   setAvatar(el.querySelector('.left .mu-ava'), me);
-  // the computer's player is "found" first: names roll for a moment, then it locks on
-  const oAva = el.querySelector('.right .mu-ava'), oName = el.querySelector('.right .mu-name'), oLvl = el.querySelector('.right .mu-lvl');
-  let rolls = 0, roll = null;
-  if (!opp.remote) {
-    el.classList.add('finding');
-    roll = setInterval(() => { const n = AI_NAMES[(rolls++ * 5) % AI_NAMES.length];
-      setAvatar(oAva, { name: n, color: AV_COLORS[rolls % AV_COLORS.length] }); oName.textContent = n; oLvl.lastChild.textContent = 'Searching…'; }, 90);
-  } else setAvatar(oAva, opp);
-  const timers = [];
-  const at = (ms, fn) => timers.push(setTimeout(fn, ms));
-  const found = () => { if (roll) { clearInterval(roll); roll = null; }
-    setAvatar(oAva, opp); oName.textContent = opp.name; oLvl.lastChild.textContent = 'Level ' + (opp.level || 1);
-    el.classList.remove('finding'); el.classList.add('found'); sfx('clack', 0.8); };
-  at(roll ? 1100 : 200, found);
-  at(1500, () => { el.classList.add('vs'); sfx('cushion', 0.9); });
-  // each player's entry flies into the pot
-  at(1900, () => {
+  const L = el.querySelector('.mu-p.left'), Rt = el.querySelector('.mu-p.right'), yes = el.querySelector('.mu-yes'), no = el.querySelector('.mu-no');
+  const oAva = Rt.querySelector('.mu-ava'), oName = Rt.querySelector('.mu-name'), oLv = Rt.querySelector('.mu-lv');
+  const timers = [], at = (ms, fn) => timers.push(setTimeout(fn, ms));
+  let roll = null, rolls = 0, mine = false, theirs = false, ended = false, found = false;
+  const setReady = (card) => { card.classList.add('ready'); card.querySelector('.mu-st').innerHTML = OK + 'Ready'; sfx('clack', 0.8); };
+  const finish = () => {                       // both agreed: the entries fly into the pot, then the game starts
+    if (ended) return; ended = true; timers.forEach(clearTimeout);
+    el.classList.add('go');
     const pot = el.querySelector('.mu-pot b').getBoundingClientRect(), em = el.querySelector('.mu-pot em');
     el.querySelectorAll('.mu-fee').forEach((f, side) => {
-      const r = f.getBoundingClientRect(); f.classList.add('paid');
+      const r = f.getBoundingClientRect(); f.classList.add('paid'); f.querySelector('b').textContent = '−' + fmt(v.fee);
       for (let k = 0; k < 5; k++) {
         const c = document.createElement('i'); c.className = 'badge c mu-coin'; c.textContent = 'C';
         c.style.left = (r.left + 6) + 'px'; c.style.top = (r.top + r.height / 2 - 11) + 'px';
         c.style.setProperty('--dx', (pot.left + 4 - r.left - 6) + 'px'); c.style.setProperty('--dy', (pot.top + pot.height / 2 - r.top - r.height / 2) + 'px');
-        c.style.animationDelay = (k * 70 + side * 35) + 'ms'; el.appendChild(c);
-        setTimeout(() => c.remove(), 900 + k * 70);
+        c.style.animationDelay = (k * 70 + side * 35) + 'ms'; el.appendChild(c); setTimeout(() => c.remove(), 900 + k * 70);
       }
     });
-    sfx('coin');
-    const t0 = performance.now(), D = 700;
-    const tick = () => { const k = Math.min(1, (performance.now() - t0 - 350) / D);
-      em.textContent = fmt(Math.max(0, Math.round(v.prize * k))); if (k < 1 && el.isConnected) requestAnimationFrame(tick); else { em.textContent = fmt(v.prize); el.classList.add('full'); } };
+    sfx('coin'); em.textContent = '0';
+    const t0 = performance.now();
+    const tick = () => { const k = Math.min(1, (performance.now() - t0 - 350) / 700);
+      em.textContent = fmt(Math.max(0, Math.round(v.prize * k))); if (k < 1) requestAnimationFrame(tick); else el.classList.add('full'); };
     requestAnimationFrame(tick);
-  });
-  let closed = false;
-  const close = () => { if (closed) return; closed = true; timers.forEach(clearTimeout); if (roll) clearInterval(roll);
-    el.classList.add('out'); setTimeout(() => el.remove(), 400); done(); };
-  at(4200, close);
-  at(700, () => el.addEventListener('pointerdown', () => { if (!el.classList.contains('found')) found(); close(); }));
+    setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 400); o.onGo(); }, 1900);
+  };
+  const check = () => { if (mine && theirs) finish(); };
+  const ctl = {
+    oppReady() { if (ended || theirs) return; theirs = true; if (found) setReady(Rt); check(); },
+    close() { if (ended) return; ended = true; timers.forEach(clearTimeout); if (roll) clearInterval(roll); el.classList.add('out'); setTimeout(() => el.remove(), 400); },
+  };
+  const lockOn = () => { if (roll) { clearInterval(roll); roll = null; } found = true;
+    setAvatar(oAva, opp); oName.textContent = opp.name; oLv.textContent = 'Level ' + (opp.level || 1);
+    el.classList.remove('finding'); el.classList.add('found'); if (theirs) setReady(Rt); };
+  if (o.find) {                                // the computer's player is "found" first: names roll, then it locks on
+    el.classList.add('finding');
+    roll = setInterval(() => { const n = AI_NAMES[(rolls++ * 5) % AI_NAMES.length];
+      setAvatar(oAva, { name: n, color: AV_COLORS[rolls % AV_COLORS.length] }); oName.textContent = n; oLv.textContent = 'Searching…'; }, 90);
+    at(1100, lockOn);
+  } else { setAvatar(oAva, opp); found = true; el.classList.add('found'); }
+  at(o.find ? 1400 : 300, () => { el.classList.add('vs', 'asking'); sfx('cushion', 0.9); });
+  yes.onclick = () => { if (ended || mine) return; audio(); mine = true; setReady(L); yes.disabled = true; no.disabled = true;
+    yes.innerHTML = theirs ? 'Starting…' : `Waiting for ${netEsc(opp.name)}…`; if (o.onReady) o.onReady(); check(); };
+  no.onclick = () => { if (ended) return; audio(); ctl.close(); o.onNo(); };
+  if (o.timeout) at(o.timeout, () => { if (!ended) { ctl.close(); o.onNo(true); } });
+  return ctl;
 }
 
 // ====================== PHYSICS ======================
@@ -3064,13 +3071,22 @@ function updateHUD() {
 function startMatch(mode, vi, net) {
   const v = VENUES[vi];
   if (mode === 'online') { S.coins = Math.max(0, S.coins - v.fee); save(); sfx('coin'); }
+  let aiOpp = null;
   if (mode === 'ai') {
     if (S.level < v.level) return showModal('Locked', `<p>Reach level ${v.level} to play at ${v.name}.</p>`, [{ label: 'OK' }]);
     if (S.coins < v.fee) return showModal('Not enough coins', `<p>You need ¢${fmt(v.fee)} to enter ${v.name}.</p>`, [{ label: 'OK', fn: () => showScreen('venues') }]);
-    S.coins -= v.fee; save(); sfx('coin');
+    if (!net || !net.agreed) {                 // both players agree first; the computer takes a moment to decide
+      aiOpp = makeAiOpp(v);
+      const me = { name: S.name, photo: S.photo, color: '#2f6fd8', level: S.level };
+      const ctl = matchupAsk(v, me, aiOpp, { find: true, onGo: () => startMatch('ai', vi, { agreed: true, opp: aiOpp }), onNo: () => {} });
+      setTimeout(() => ctl.oppReady(), 1700 + Math.random() * 900);
+      return;
+    }
+    aiOpp = net.opp; net = null;
+    S.coins -= v.fee; save();
   }
   showScreen('game');
-  newGame(mode, vi, net);
+  newGame(mode, vi, net, aiOpp);
   $('chatBtn').style.display = mode === 'online' ? 'grid' : 'none'; chatOpen(false);
   if (!net || !(NET.n > 1)) { chat.log = []; } ['chatBub0', 'chatBub1'].forEach(id => $(id).classList.remove('show'));
   setPowerUI(0);
@@ -3101,7 +3117,7 @@ function netMe() {
 }
 function netClose() {
   if (NET.es) NET.es.close();
-  Object.assign(NET, { role: null, code: null, es: null, room: {}, seen: new Set(), n: 0, shots: [], results: [], again: {}, aimT: null, gone: false, warned: false });
+  Object.assign(NET, { mu: null, readyN: 0, role: null, code: null, es: null, room: {}, seen: new Set(), n: 0, shots: [], results: [], again: {}, aimT: null, gone: false, warned: false });
 }
 function netListen() {
   const es = NET.es = new EventSource(netUrl(''));
@@ -3131,6 +3147,7 @@ function netReact(what) {
     if (NET.seen.has(k)) return; NET.seen.add(k);
     const m = msgs[k]; if (!m || m.from === NET.role) return;
     if (m.t === 'bye') return netBye();
+    if (m.t === 'ready') { NET.readyN = m.n; if (m.n === NET.n && NET.mu) NET.mu.oppReady(); return; }
     if (m.t === 'chat') { if (netOn()) chatShow(1, m.text); return; }
     if (m.n !== NET.n) return;
     if (m.t === 'shot') NET.shots.push(m);
@@ -3151,7 +3168,14 @@ function netStartGame(s) {
   const o = NET.room[otherRole()] || { name: 'Friend' }, vi = NET.room.venue | 0;
   const opp = { name: (o.name || 'Friend').slice(0, 14), level: o.level || '', cue: CUES.some(c => c.id === o.cue) ? o.cue : CUES[0].id, photo: o.photo || null };
   const go = () => { netBoxHide(); hideModal(); startMatch('online', vi, { rack: s.rack, turn: s.first === NET.role ? 0 : 1, opp }); };
-  if (s.n === 1) { netUiFound(opp, vi, s.first === NET.role); setTimeout(go, 2600); } else go();
+  if (s.n === 1) {
+    netBoxHide(); hideModal();
+    const v = VENUES[vi], me = { name: S.name, photo: S.photo, color: '#2f6fd8', level: S.level };
+    NET.mu = matchupAsk(v, me, Object.assign({ color: '#c0392b' }, opp), {
+      timeout: 45000, onReady: () => netSend('ready'), onGo: () => { NET.mu = null; go(); },
+      onNo: late => { NET.mu = null; netLeave(); if (late) showToast('No answer — game cancelled', 2600); } });
+    if (NET.readyN === s.n) NET.mu.oppReady();
+  } else go();
 }
 function netAgain() {
   const v = VENUES[NET.room.venue | 0];
@@ -3167,6 +3191,7 @@ function netLeave() {
   netBoxHide(); showScreen('venues');
 }
 function netBye() {
+  if (NET.mu) { NET.mu.close(); NET.mu = null; }
   const name = netOn() ? G.players[1].name : 'Your friend';
   NET.gone = true;
   if (netOn() && !G.over && screen === 'game') { netClose(); return finish(0, `${name} left the game.`); }

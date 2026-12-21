@@ -719,7 +719,7 @@ button { font-family: inherit; cursor: pointer; border: 0; color: inherit; }
 @media (orientation: landscape) and (max-height: 500px) { .cd-text { font-size: 12.5px; } .cd-row small { display: none; } }
 
 /* ----- match-up screen ----- */
-#matchup { position: absolute; inset: 0; z-index: 40; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2vh;
+#matchup { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2vh;
   background: var(--mu2); overflow: hidden; animation: muIn .35s ease-out both; }
 /* the café's own picture, soft and dark, behind a blue (you) and red (opponent) split with a bright slash */
 .mu-bg { position: absolute; inset: -20px; background: radial-gradient(ellipse at 50% 50%, var(--mu1), var(--mu2)) center / cover; filter: blur(7px) brightness(.5) saturate(1.1); }
@@ -745,7 +745,7 @@ button { font-family: inherit; cursor: pointer; border: 0; color: inherit; }
 .mu-lvl { font: 700 13px system-ui, sans-serif; color: #ffe9a8; display: flex; gap: 5px; align-items: center; }
 .mu-lvl .star { color: #ffd23f; }
 .mu-fee { display: flex; align-items: center; gap: 6px; padding: 4px 12px 4px 4px; border-radius: 999px; background: #0008; color: #ff9c8a; font: 900 16px system-ui, sans-serif; transition: opacity .3s; }
-.mu-fee.paid { opacity: .55; }
+.mu-fee.paid { color: #ff9c8a; }
 .mu-mid { display: flex; flex-direction: column; align-items: center; gap: 14px; }
 .mu-vs { font: italic 900 clamp(40px, 15vh, 70px)/1 system-ui, sans-serif; color: #ffd23f; -webkit-text-stroke: 3px #7a3e00; text-shadow: 0 5px 0 #0009;
   opacity: 0; transform: scale(3); }
@@ -758,7 +758,17 @@ button { font-family: inherit; cursor: pointer; border: 0; color: inherit; }
 .mu-pot b { display: flex; align-items: center; gap: 6px; font: 900 24px system-ui, sans-serif; color: #ffd23f; }
 .mu-pot em { font-style: normal; min-width: 2.2em; text-align: left; }
 .mu-coin { position: fixed; z-index: 41; width: 22px !important; height: 22px !important; font-size: 11px !important; animation: muFly .55s cubic-bezier(.5,0,.6,1) both; }
-.mu-tap { position: absolute; z-index: 1; bottom: max(12px, env(safe-area-inset-bottom)); font: 700 12px system-ui, sans-serif; color: #ffffff88; }
+.mu-st { font: 800 13px system-ui, sans-serif; color: #ffffffaa; min-height: 18px; display: flex; align-items: center; gap: 5px; }
+.mu-p.ready .mu-st { color: #8dff7a; } .mu-ok { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: #2fa52a; color: #fff; font-size: 12px; }
+.mu-p.ready { box-shadow: inset 0 0 0 2px #8dff7a, 0 0 22px #6ad05777, 0 10px 24px #0008; }
+.mu-ask { position: relative; z-index: 1; display: flex; gap: 14px; opacity: 0; transform: translateY(12px); transition: opacity .3s, transform .3s; pointer-events: none; }
+#matchup.asking .mu-ask { opacity: 1; transform: none; pointer-events: auto; }
+#matchup.go .mu-ask { opacity: 0; pointer-events: none; }
+.mu-ask button { border: 0; border-radius: 14px; font: 900 17px system-ui, sans-serif; color: #fff; padding: 10px 22px; display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.mu-yes { background: linear-gradient(#5fd34c, #2c9622); box-shadow: 0 4px 0 #1d6b16, 0 8px 16px #0007; min-width: 170px; justify-content: center; }
+.mu-yes:disabled { background: linear-gradient(#4a5568, #2d3748); box-shadow: 0 4px 0 #1a202c; font-size: 14px; }
+.mu-no { background: #0007; box-shadow: inset 0 0 0 2px #ffffff40; }
+.mu-no:disabled { opacity: .4; }
 @keyframes muIn { from { opacity: 0; } } @keyframes muOut { to { opacity: 0; transform: scale(1.04); } }
 @keyframes muSpin { to { transform: rotate(360deg); } }
 @keyframes muLeft { from { transform: translateX(-60vw); } } @keyframes muRight { from { transform: translateX(60vw); } }
