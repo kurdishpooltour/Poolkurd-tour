@@ -3970,30 +3970,79 @@ if (window.ResizeObserver) new ResizeObserver(() => { if (screen === 'game') res
 renderMenu();
 requestAnimationFrame(frame);
 
-// ----- splash / loading screen -----
+// ----- splash / loading screen: the Kurdish ball juggles 5 balls (picture: splash-circus.webp) -----
 (() => {
-  const sp = $('splash'), fill = $('loadFill'), txt = $('loadText');
-  if (!sp) return;
-  const tips = ['Racking the balls…', 'Chalking the cue…', 'Polishing the table…', 'Ready!'];
+  const sp = $('splash'), fill = $('loadFill'), pct = $('loadPct'), cv = $('circus');
+  if (!sp || !cv) return;
   const DUR = 3200, t0 = performance.now();
   let done = false, holding = false, holdT = null;
   const close = () => { if (done) return; done = true; sp.classList.add('hide'); setTimeout(() => sp.remove(), 700); };
+  // all positions below are pixels of the picture (1439 x 701)
+  const pic = new Image(); pic.src = 'splash-circus.webp';
+  const IW = 1439, IH = 701, BOX = [430, 105, 1010, 695];          // juggler + title area that must stay on screen
+  const LH = [595.5, 298], RH = [812, 352];                         // left glove throws, right glove catches
+  const ARC = [LH, [629.5, 198.5], [704.5, 140.5], [803, 180], [840, 274], RH];   // the spots the balls had in the picture
+  const BODY = [718, 306, 77], BR = 18.5, TOUR = [700, 505, 830, 575];
+  const COLS = ['#f05a12', '#ffc21a', '#1fa24a', '#1f6fe0', '#8a2be2'];
+  const cr = (p0, p1, p2, p3, t) => [0, 1].map(k => 0.5 * (2 * p1[k] + (p2[k] - p0[k]) * t
+    + (2 * p0[k] - 5 * p1[k] + 4 * p2[k] - p3[k]) * t * t + (3 * p1[k] - p0[k] - 3 * p2[k] + p3[k]) * t * t * t));
+  const onArc = q => { const n = ARC.length - 1, s = Math.min(n - 1e-6, q * n), i = Math.floor(s), P = k => ARC[Math.max(0, Math.min(n, k))];
+    return cr(P(i - 1), P(i), P(i + 1), P(i + 2), s - i); };
+  const ballAt = p => {                       // one trip of a ball, p = 0..1
+    if (p < 0.2) return [LH[0], LH[1], false];                         // resting in the left glove
+    if (p < 0.75) return [...onArc((p - 0.2) / 0.55), false];          // flipped up over the head
+    if (p < 0.8) return [RH[0], RH[1], false];                         // caught by the right glove
+    const q = (p - 0.8) / 0.2;                                         // passed back behind the body
+    return [RH[0] + (LH[0] - RH[0]) * q, RH[1] + (LH[1] - RH[1]) * q + Math.sin(Math.PI * q) * 12, true];
+  };
+  const dark = (hex, k) => { const n = parseInt(hex.slice(1), 16), f = v => Math.round(v * (1 - k)); return `rgb(${f(n >> 16)},${f(n >> 8 & 255)},${f(n & 255)})`; };
+  const ball = (g, x, y, col) => {
+    const gr = g.createRadialGradient(x - BR * .35, y - BR * .4, BR * .08, x, y, BR);
+    gr.addColorStop(0, '#fff'); gr.addColorStop(.28, col); gr.addColorStop(1, dark(col, .5));
+    g.beginPath(); g.arc(x, y, BR, 0, 7); g.fillStyle = gr; g.fill();
+    g.beginPath(); g.ellipse(x - BR * .3, y - BR * .45, BR * .33, BR * .18, -.5, 0, 7); g.fillStyle = 'rgba(255,255,255,.8)'; g.fill();
+  };
+  const tour = sp.querySelector('.l3');
+  const draw = t => {
+    const d = Math.min(window.devicePixelRatio || 1, 2), W = cv.clientWidth, H = cv.clientHeight;
+    if (!W || !H) return;
+    if (cv.width !== Math.round(W * d) || cv.height !== Math.round(H * d)) { cv.width = Math.round(W * d); cv.height = Math.round(H * d); }
+    const g = cv.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#ece0ea'; g.fillRect(0, 0, cv.width, cv.height);
+    if (!pic.complete || !pic.naturalWidth) return;
+    const s = Math.max(Math.min(W / (BOX[2] - BOX[0]), H / (BOX[3] - BOX[1])), W / (IW - 30), H / IH) * d;
+    const ox = cv.width / 2 - (BOX[0] + BOX[2]) / 2 * s, oy = -BOX[1] * s;
+    g.setTransform(s, 0, 0, s, ox, oy); g.drawImage(pic, 0, 0);
+    const base = (t - t0) / 2600;
+    COLS.forEach((col, i) => {
+      const [x, y, behind] = ballAt(((base + i / COLS.length) % 1 + 1) % 1);
+      if (!behind) return ball(g, x, y, col);
+      g.save(); g.beginPath(); g.rect(0, 0, IW, IH); g.moveTo(BODY[0] + BODY[2], BODY[1]); g.arc(BODY[0], BODY[1], BODY[2], 0, Math.PI * 2, true); g.clip('evenodd'); ball(g, x, y, col); g.restore();
+    });
+    const css = v => v / d + 'px';            // battery right under "Live Tour", touch area over "Tour"
+    $('battWrap').style.top = css(oy + 590 * s);
+    if (tour) Object.assign(tour.style, { left: css(ox + TOUR[0] * s), top: css(oy + TOUR[1] * s),
+      width: css((TOUR[2] - TOUR[0]) * s), height: css((TOUR[3] - TOUR[1]) * s) });
+  };
   // admin: "Tour" on this loading screen works too. While your finger is on it the loading screen waits;
   // after 3 seconds the code keypad opens.
-  const tour = sp.querySelector('.l3');
   if (tour && !ADMIN_ON) {
     tour.addEventListener('pointerdown', e => { e.stopPropagation(); holding = true; clearTimeout(holdT);
       holdT = setTimeout(() => { holdT = null; holding = false; close(); adminAsk(); }, 3000); });
     const up = () => { holding = false; clearTimeout(holdT); holdT = null; };
     ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => tour.addEventListener(ev, up));
     tour.addEventListener('contextmenu', e => e.preventDefault());
+    tour.addEventListener('click', e => e.stopPropagation());
   }
+  let closeAt = 0;
   const tick = () => {
     if (done) return;
-    const k = Math.min(1, (performance.now() - t0) / DUR);
+    const t = performance.now(), k = Math.min(1, (t - t0) / DUR);
+    draw(t);
     fill.style.width = (k * 100) + '%';
-    txt.textContent = tips[Math.min(tips.length - 1, Math.floor(k * tips.length))];
-    if (k < 1 || holding) requestAnimationFrame(tick); else setTimeout(close, 350);
+    fill.style.backgroundColor = k < 0.34 ? '#e11d2e' : k < 0.67 ? '#f5a50a' : '#1f9d48';
+    pct.textContent = Math.round(k * 100) + '%';
+    if (k >= 1 && !holding) { if (!closeAt) closeAt = t + 350; else if (t >= closeAt) close(); } else closeAt = 0;
+    requestAnimationFrame(tick);
   };
   requestAnimationFrame(tick);
   sp.addEventListener('click', () => { if ((performance.now() - t0) > 800) close(); });   // tap to skip
