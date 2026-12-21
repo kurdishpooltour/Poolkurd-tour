@@ -3970,47 +3970,74 @@ if (window.ResizeObserver) new ResizeObserver(() => { if (screen === 'game') res
 renderMenu();
 requestAnimationFrame(frame);
 
-// ----- splash / loading screen: the Kurdish ball juggles 5 balls (picture: splash-circus2.webp, arms + gloves drawn here) -----
+// ----- splash / loading screen -----
+// The Kurdish ball juggles 5 balls in a loop: the left hand throws each ball high over the head, the right hand
+// catches it and snaps it straight across to the left hand (like a basketball crossover), round and round.
+// The title fills with red from the bottom up while loading. Pictures: splash-bg / splash-mascot / splash-title(-red).webp
 (() => {
-  const sp = $('splash'), fill = $('loadFill'), pct = $('loadPct'), cv = $('circus');
+  const sp = $('splash'), cv = $('circus');
   if (!sp || !cv) return;
   const DUR = 3200, t0 = performance.now();
   let done = false, holding = false, holdT = null;
   const close = () => { if (done) return; done = true; sp.classList.add('hide'); setTimeout(() => sp.remove(), 700); };
+  const pic = src => { const i = new Image(); i.src = src; return i; };
+  const BG = pic('splash-bg.webp'), MAS = pic('splash-mascot.webp'), T_EMPTY = pic('splash-title.webp'), T_RED = pic('splash-title-red.webp');
+  const ready = i => i.complete && i.naturalWidth;
   // all positions below are pixels of the picture (1439 x 701)
-  const pic = new Image(); pic.src = 'splash-circus2.webp';
-  const IW = 1439, IH = 701, BOX = [430, 105, 1010, 695];          // juggler + title area that must stay on screen
-  // a real 5-ball cascade: hands take turns, every ball crosses to the other hand on a true gravity parabola
-  const SH_L = [646, 330], SH_R = [790, 330], HY = 304;            // shoulders, hand height
-  const L_OUT = 566, L_IN = 626, R_IN = 810, R_OUT = 870;           // catch on the outside, throw from the inside
-  const BEAT = 0.40, DWELL = 0.56, N = 5;                           // s: one throw every BEAT, a ball rests in a hand for DWELL
-  const FLIGHT = N * BEAT - DWELL, APEX = 168, GRAV = 8 * APEX / (FLIGHT * FLIGHT);   // flight time, peak height, gravity (px/s^2)
-  const BR = 18.5, TOUR = [700, 505, 830, 575];
+  const IW = 1439, IH = 701, BOX = [430, 105, 1010, 695], MX = 620, MY = 220, TX = 440, TY = 436, FEET = 440, FLOOR = 428;
+  const TOUR = [700, 505, 830, 575];
+  const N = 5, P = 3.0, GAP = P / N;                              // one ball's full loop (s), time between balls
+  const FH = 1.97, DR = 0.30, FP = 0.28, DL = 0.45, GRAV = 340;  // high flight, held right, pass flight, held left; px/s^2
+  const LT = [582, 292], RC = [862, 296], RT = [802, 344], LC = [640, 344];   // left throw, right catch, right pass, left catch
+  const SH = { L: [646, 330], R: [790, 330] }, BR = 18.5;
   const COLS = ['#f05a12', '#ffc21a', '#1fa24a', '#1f6fe0', '#8a2be2'];
-  const sstep = q => q * q * (3 - 2 * q);
-  const handPos = (side, t) => {              // carrying: outside -> dip -> inside, rising into the throw; empty: back out, small lift
-    const per = 2 * BEAT, since = ((t - (side === 'L' ? 0 : BEAT)) % per + per) % per, empty = per - DWELL;
-    const out = side === 'L' ? L_OUT : R_OUT, inn = side === 'L' ? L_IN : R_IN;
-    if (since < empty) { const q = since / empty; return [inn + (out - inn) * sstep(q), HY - 10 * Math.sin(Math.PI * q)]; }
-    const q = (since - empty) / DWELL; return [out + (inn - out) * sstep(q), HY + 20 * Math.sin(Math.PI * q) - 6 * q];
+  const vel = (a, b, F) => [(b[0] - a[0]) / F, (b[1] - a[1] - 0.5 * GRAV * F * F) / F];
+  const VH = vel(LT, RC, FH), VP = vel(RT, LC, FP), VH_in = [VH[0], VH[1] + GRAV * FH], VP_in = [VP[0], VP[1] + GRAV * FP];
+  const md = (v, m) => ((v % m) + m) % m;
+  const herm = (p0, v0, p1, v1, dur, u) => { const u2 = u * u, u3 = u2 * u, a = 2 * u3 - 3 * u2 + 1, b = u3 - 2 * u2 + u, c = -2 * u3 + 3 * u2, d = u3 - u2;
+    return [0, 1].map(k => a * p0[k] + b * v0[k] * dur + c * p1[k] + d * v1[k] * dur); };
+  // a hand moves on a smooth curve that follows the ball's speed when it catches (springy recoil, glove squash)
+  // and when it lets go (push up and follow through, glove stretch)
+  const handMove = (t, catchAt, dwell, Cp, Tp, vIn, vOut, ky) => {
+    const f = v => [v[0] * 0.18, v[1] * ky], since = md(t - catchAt, GAP);
+    if (since < dwell) {
+      const p = herm(Cp, f(vIn), Tp, f(vOut), dwell, since / dwell), k = Math.exp(-since / 0.08);
+      p[1] += 7 * k * Math.sin(since / 0.18 * Math.PI * 2 + 0.6);
+      return { p, sx: 1 + 0.13 * k, sy: 1 - 0.2 * k };
+    }
+    const E = GAP - dwell, r = since - dwell, k = Math.exp(-r / 0.07);
+    return { p: herm(Tp, f(vOut), Cp, f(vIn), E, r / E), sx: 1 - 0.09 * k, sy: 1 + 0.16 * k };
   };
-  const ballPos = (i, t) => {                 // ball i is thrown on beats i, i+5, i+10 ... by alternating hands
-    const beats = t / BEAT - i, k = Math.floor(beats / N), j = k * N + i, s = (beats - k * N) * BEAT;
-    const from = (j % 2 + 2) % 2 === 0 ? 'L' : 'R', to = from === 'L' ? 'R' : 'L';
-    if (s >= FLIGHT) return { hand: to };
-    const x0 = from === 'L' ? L_IN : R_IN, x1 = to === 'L' ? L_OUT : R_OUT, y0 = HY - 6, y1 = HY - 10;
-    const vy = (y1 - y0 - 0.5 * GRAV * FLIGHT * FLIGHT) / FLIGHT;
-    return { x: x0 + (x1 - x0) * s / FLIGHT, y: y0 + vy * s + 0.5 * GRAV * s * s };
+  const hand = (s, t) => s === 'L' ? handMove(t, FH + DR + FP, DL, LC, LT, VP_in, VH, 0.34) : handMove(t, FH, DR, RC, RT, VH_in, VP, 0.30);
+  const ballState = (i, t) => {
+    const u = md(t - i * GAP, P);
+    if (u < FH) return { x: LT[0] + VH[0] * u, y: LT[1] + VH[1] * u + 0.5 * GRAV * u * u, spin: u * 8 };
+    if (u < FH + DR) return { hand: 'R' };
+    if (u < FH + DR + FP) { const s = u - FH - DR; return { x: RT[0] + VP[0] * s, y: RT[1] + VP[1] * s + 0.5 * GRAV * s * s, spin: -s * 22 }; }
+    return { hand: 'L' };
   };
+  const dark = (hex, k) => { const n = parseInt(hex.slice(1), 16), f = v => Math.round(v * (1 - k)); return `rgb(${f(n >> 16)},${f(n >> 8 & 255)},${f(n & 255)})`; };
+  const ball = (g, x, y, col, spin) => {
+    const r = BR, gr = g.createRadialGradient(x - r * .35, y - r * .4, r * .08, x, y, r);
+    gr.addColorStop(0, '#fff'); gr.addColorStop(.28, col); gr.addColorStop(1, dark(col, .5));
+    g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = gr; g.fill();
+    if (spin != null) { const c = Math.cos(spin);                // a pale spot rolls round the ball as it spins
+      if (c > 0) { g.beginPath(); g.ellipse(x + Math.sin(spin) * r * .62, y + r * .12, r * .24 * c, r * .24, 0, 0, 7); g.fillStyle = `rgba(255,255,255,${.5 * c})`; g.fill(); } }
+    g.beginPath(); g.ellipse(x - r * .3, y - r * .45, r * .33, r * .18, -.5, 0, 7); g.fillStyle = 'rgba(255,255,255,.85)'; g.fill();
+    g.beginPath(); g.arc(x + r * .38, y + r * .4, r * .12, 0, 7); g.fillStyle = 'rgba(255,255,255,.18)'; g.fill();
+  };
+  const floorShadow = (g, x, y) => { const h = Math.max(0, FLOOR - y), a = Math.max(0, .22 - h / 1400), w = 14 + h / 14;
+    g.beginPath(); g.ellipse(x, FLOOR + 4, w, w * .22, 0, 0, 7); g.fillStyle = `rgba(80,40,60,${a})`; g.fill(); };
   const arm = (g, sh, h, side) => {
-    const w = [h[0] + side * 15, h[1] + 16], cx = (sh[0] + w[0]) / 2 + side * 4, cy = Math.max(sh[1], w[1]);   // wrist, elbow bend
+    const w = [h[0] + side * 15, h[1] + 16], cx = (sh[0] + w[0]) / 2 + side * 4, cy = Math.max(sh[1], w[1]);
     g.lineCap = 'round'; g.strokeStyle = '#1c1c1c'; g.lineWidth = 7.5;
     g.beginPath(); g.moveTo(sh[0], sh[1]); g.quadraticCurveTo(cx, cy + 16, w[0], w[1]); g.stroke();
     g.strokeStyle = 'rgba(255,255,255,.18)'; g.lineWidth = 2;
     g.beginPath(); g.moveTo(sh[0], sh[1] - 2); g.quadraticCurveTo(cx, cy + 13, w[0], w[1] - 2); g.stroke();
   };
-  const glovePart = (g, h, side, front) => {  // back: cuff + palm under the ball; front: curled fingers + thumb
-    g.save(); g.translate(h[0], h[1]); g.scale(side, 1); g.strokeStyle = '#4a4a52'; g.lineWidth = 1.6;
+  const glove = (g, h, side, sx, sy, front) => {   // back: cuff + palm under the ball; front: curled fingers + thumb
+    g.save(); g.translate(h[0], h[1] + 12); g.scale(side * sx, sy); g.translate(0, -12);
+    g.strokeStyle = '#4a4a52'; g.lineWidth = 1.6;
     if (!front) {
       const gr = g.createLinearGradient(0, 4, 0, 30); gr.addColorStop(0, '#ffffff'); gr.addColorStop(1, '#d6d6dc'); g.fillStyle = gr;
       g.beginPath(); g.ellipse(13, 24, 8, 6.5, -.4, 0, 7); g.fill(); g.stroke();
@@ -4022,32 +4049,39 @@ requestAnimationFrame(frame);
     }
     g.restore();
   };
-  const dark = (hex, k) => { const n = parseInt(hex.slice(1), 16), f = v => Math.round(v * (1 - k)); return `rgb(${f(n >> 16)},${f(n >> 8 & 255)},${f(n & 255)})`; };
-  const ball = (g, x, y, col) => {
-    const gr = g.createRadialGradient(x - BR * .35, y - BR * .4, BR * .08, x, y, BR);
-    gr.addColorStop(0, '#fff'); gr.addColorStop(.28, col); gr.addColorStop(1, dark(col, .5));
-    g.beginPath(); g.arc(x, y, BR, 0, 7); g.fillStyle = gr; g.fill();
-    g.beginPath(); g.ellipse(x - BR * .3, y - BR * .45, BR * .33, BR * .18, -.5, 0, 7); g.fillStyle = 'rgba(255,255,255,.8)'; g.fill();
-  };
   const tour = sp.querySelector('.l3');
-  const draw = t => {
+  const draw = (t, k) => {
     const d = Math.min(window.devicePixelRatio || 1, 2), W = cv.clientWidth, H = cv.clientHeight;
     if (!W || !H) return;
     if (cv.width !== Math.round(W * d) || cv.height !== Math.round(H * d)) { cv.width = Math.round(W * d); cv.height = Math.round(H * d); }
     const g = cv.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#ece0ea'; g.fillRect(0, 0, cv.width, cv.height);
-    if (!pic.complete || !pic.naturalWidth) return;
+    if (!ready(BG) || !ready(MAS)) return;
     const s = Math.max(Math.min(W / (BOX[2] - BOX[0]), H / (BOX[3] - BOX[1])), W / (IW - 30), H / IH) * d;
     const ox = cv.width / 2 - (BOX[0] + BOX[2]) / 2 * s, oy = -BOX[1] * s;
-    g.setTransform(s, 0, 0, s, ox, oy); g.drawImage(pic, 0, 0);
-    const ts = (t - t0) / 1000 + 3 * BEAT, hd = { L: handPos('L', ts), R: handPos('R', ts) }, held = {}, free = [];
-    COLS.forEach((col, i) => { const b = ballPos(i, ts); if (b.hand) held[b.hand] = col; else free.push({ ...b, col }); });
-    arm(g, SH_L, hd.L, 1); arm(g, SH_R, hd.R, -1);
-    for (const [k, side] of [['L', 1], ['R', -1]]) {
-      glovePart(g, hd[k], side, false); if (held[k]) ball(g, hd[k][0], hd[k][1], held[k]); glovePart(g, hd[k], side, true);
+    g.setTransform(s, 0, 0, s, ox, oy); g.drawImage(BG, 0, 0);
+    const ts = md((t - t0) / 1000 + 2 * GAP, P);
+    const bq = Math.pow(Math.abs(Math.sin(Math.PI * ts / GAP)), 2), sqY = 1 - 0.022 * bq, sqX = 1 + 0.012 * bq;   // tiny bounce
+    const lift = (FEET - 306) * (1 - sqY), balls = [], held = {};
+    for (let i = 0; i < N; i++) { const b = ballState(i, ts); if (b.hand) held[b.hand] = i; else balls.push({ ...b, i }); }
+    balls.forEach(b => floorShadow(g, b.x, b.y));
+    g.save(); g.translate(718, FEET); g.scale(sqX, sqY); g.translate(-718, -FEET); g.drawImage(MAS, MX, MY); g.restore();
+    const hd = { L: hand('L', ts), R: hand('R', ts) };
+    for (const [k2, side] of [['L', 1], ['R', -1]]) arm(g, [SH[k2][0], SH[k2][1] + lift], hd[k2].p, side);
+    for (const [k2, side] of [['L', 1], ['R', -1]]) {
+      const h = hd[k2]; glove(g, h.p, side, h.sx, h.sy, false);
+      if (held[k2] != null) ball(g, h.p[0], h.p[1] + (1 - h.sy) * 6, COLS[held[k2]], null);
+      glove(g, h.p, side, h.sx, h.sy, true);
     }
-    free.forEach(b => ball(g, b.x, b.y, b.col));
-    const css = v => v / d + 'px';            // battery right under "Live Tour", touch area over "Tour"
-    $('battWrap').style.top = css(oy + 590 * s);
+    balls.forEach(b => ball(g, b.x, b.y, COLS[b.i], b.spin));
+    // title: silver letters that fill with red from the bottom up, with a small liquid wave on top
+    if (ready(T_EMPTY)) g.drawImage(T_EMPTY, TX, TY);
+    if (ready(T_RED) && k > 0) {
+      const th = T_RED.height, tw = T_RED.width, level = TY + th - (th + 8) * k;
+      g.save(); g.beginPath(); g.moveTo(TX - 5, TY + th + 5);
+      for (let x = 0; x <= tw + 10; x += 6) g.lineTo(TX - 5 + x, level + (k < 1 ? Math.sin(x / 38 + t / 260) * 3.2 + Math.sin(x / 17 - t / 180) * 1.4 : 0));
+      g.lineTo(TX + tw + 5, TY + th + 5); g.closePath(); g.clip(); g.drawImage(T_RED, TX, TY); g.restore();
+    }
+    const css = v => v / d + 'px';            // invisible touch area over the word "Tour"
     if (tour) Object.assign(tour.style, { left: css(ox + TOUR[0] * s), top: css(oy + TOUR[1] * s),
       width: css((TOUR[2] - TOUR[0]) * s), height: css((TOUR[3] - TOUR[1]) * s) });
   };
@@ -4065,10 +4099,7 @@ requestAnimationFrame(frame);
   const tick = () => {
     if (done) return;
     const t = performance.now(), k = Math.min(1, (t - t0) / DUR);
-    draw(t);
-    fill.style.width = (k * 100) + '%';
-    fill.style.backgroundColor = k < 0.34 ? '#e11d2e' : k < 0.67 ? '#f5a50a' : '#1f9d48';
-    pct.textContent = Math.round(k * 100) + '%';
+    draw(t, k);
     if (k >= 1 && !holding) { if (!closeAt) closeAt = t + 350; else if (t >= closeAt) close(); } else closeAt = 0;
     requestAnimationFrame(tick);
   };
