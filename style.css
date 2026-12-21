@@ -108,7 +108,12 @@ button { font-family: inherit; cursor: pointer; border: 0; color: inherit; }
 .song .play.on { background: linear-gradient(#ef5350, #a41f1f); }
 
 /* ---------------- GAME ---------------- */
-#game { background: radial-gradient(ellipse at 50% 45%, #6b4a2e 0%, #4a3020 45%, #2a1a10 100%); }
+#game { background:
+  radial-gradient(ellipse at 50% 48%, transparent 35%, rgba(18,9,4,.75) 100%),
+  repeating-linear-gradient(90deg, transparent 0 118px, rgba(15,7,3,.55) 118px 120px),
+  repeating-linear-gradient(90deg, rgba(255,210,160,.035) 0 7px, transparent 7px 19px, rgba(0,0,0,.05) 19px 23px, transparent 23px 41px),
+  linear-gradient(90deg, #4a2c19 0 120px, #432716 120px 240px, #4e301b 240px 360px, #3f2414 360px 480px, #48291a 480px 600px) 0 0 / 600px 100%,
+  #452817; }
 .hud { display: flex; align-items: center; gap: 8px; padding: max(6px, env(safe-area-inset-top)) 10px 4px;
   background: linear-gradient(rgba(0,0,0,.28), rgba(0,0,0,0)); }
 .hud-btn { width: 46px; height: 40px; flex: none; border-radius: 10px; display: grid; place-items: center;
@@ -163,19 +168,39 @@ button { font-family: inherit; cursor: pointer; border: 0; color: inherit; }
 .fine { background: repeating-linear-gradient(#5b3519 0 6px, #33200e 6px 9px); }
 /* power cue standing on the wood */
 .power-cue { width: 58px; flex: none; position: relative; touch-action: none; cursor: grab; }
-.pc-stick { position: absolute; left: 50%; top: 4px; bottom: 6px; width: 10px; transform: translateX(-50%); border-radius: 5px;
+.pc-stick { position: absolute; left: 50%; top: 4px; bottom: 26px; width: 10px; z-index: 1; transform: translateX(-50%); border-radius: 5px;
   background: linear-gradient(to bottom, #3d8bff 0 6px, #f4f4f4 6px 16px, #f3dcb2 16px 55%, #1a1a1a 55% 56.5%, #6d3f17 56.5% 72%,
     #e11d2e 72% 74%, #fff 74% 75.5%, #1f9d48 75.5% 77.5%, #2a160a 77.5% 100%);
   background-size: 100% 100%; background-repeat: no-repeat; box-shadow: 3px 2px 5px #0009; }
-.pc-knob { position: absolute; left: 50%; top: 6px; width: 38px; height: 58px; margin-left: -19px; border-radius: 11px;
-  background: linear-gradient(90deg, #8c96a1, #f4f6f8 45%, #a9b2bb 70%, #77818c); border: 2px solid #4d555e;
-  box-shadow: 0 5px 10px #000b, inset 0 1px 0 #fff; will-change: transform; }
+.pc-knob { opacity: 0; pointer-events: none; position: absolute; left: 50%; top: 10px; width: 34px; height: 50px; margin-left: -17px; border-radius: 8px; z-index: 3;
+  background: linear-gradient(90deg, #3a1c0c, #8a4a2a 32%, #b0683f 48%, #74391c 72%, #2e1509);
+  border: 1.5px solid #24110a; box-shadow: 0 5px 9px #000b, inset 0 1px 0 #e3a27588; will-change: transform; }
+.pc-knob::before, .pc-knob::after { content: ""; position: absolute; left: -3px; right: -3px; height: 6px; border-radius: 3px;
+  background: linear-gradient(90deg, #7a5516, #f6da86 42%, #c49a3c 68%, #6e4c14); box-shadow: 0 1px 2px #0009; }
+.pc-knob::before { top: 3px; } .pc-knob::after { bottom: 3px; }
+/* the cue's wall rack: a wooden plate with two brass screws at the top and bottom, and a cup the cue stands in */
+.pc-mount { position: absolute; left: 50%; width: 56px; height: 30px; margin-left: -28px; border-radius: 7px; z-index: 0;
+  background: radial-gradient(circle at 9px 50%, #fbe6a0 0 2px, #9a7224 2.6px, #4a3008 3.4px, transparent 3.9px),
+    radial-gradient(circle at calc(100% - 9px) 50%, #fbe6a0 0 2px, #9a7224 2.6px, #4a3008 3.4px, transparent 3.9px),
+    linear-gradient(#a65d3b, #7e4124 45%, #5a2b15);
+  box-shadow: 0 5px 9px #000a, inset 0 1px 0 #e4a37a99, inset 0 -2px 0 #34170a; }
+.pc-mount.top { top: 20px; } .pc-mount.bot { bottom: 8px; }
+.pc-clip { position: absolute; left: 50%; top: 27px; width: 24px; height: 16px; margin-left: -12px; z-index: 2; pointer-events: none; }
+/* two brass prongs, one each side of the cue, holding it to the plate */
+.pc-clip::before, .pc-clip::after { content: ""; position: absolute; top: 0; width: 7px; height: 16px; border-radius: 2px;
+  background: repeating-linear-gradient(90deg, transparent 0 2px, rgba(70,45,10,.45) 2px 2.6px),
+    linear-gradient(90deg, #6e4c14, #e9c770 35%, #fff0b8 50%, #b88a32 75%, #5a3c0e);
+  box-shadow: 1px 2px 2px rgba(0,0,0,.55); }
+.pc-clip::before { left: 0; } .pc-clip::after { right: 0; }
+.pc-cup { position: absolute; left: 50%; bottom: 14px; width: 30px; height: 24px; margin-left: -15px; z-index: 2; border-radius: 3px 3px 9px 9px;
+  background: linear-gradient(90deg, #3e1d0b, #94512f 38%, #c07446 50%, #6c3519 76%, #341708);
+  border-top: 4px solid #e6be60; box-shadow: 0 4px 6px #0009, inset 0 4px 4px #0006; }
 .pc-well { position: absolute; inset: 6px; border-radius: 5px; background: #17191c; box-shadow: inset 0 2px 4px #000; overflow: hidden; }
 .pc-fill { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: linear-gradient(to top, #2fd15a, #f2d21a, #e53935);
   box-shadow: 0 0 8px #f2d21a88; }
 .power-cue { transition: opacity .25s, filter .25s; }
 .power-cue.inactive { opacity: .8; cursor: default; }
-.power-cue.inactive .pc-knob { opacity: .55; filter: grayscale(.6); }
+.power-cue.inactive .pc-knob { opacity: 0; }
 .center-col { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; gap: 4px; }
 .spin-btn { position: absolute; z-index: 2; width: 40px; height: 40px; border-radius: 50%; padding: 0;
   background: radial-gradient(circle at 35% 30%, #ffffff, #e9e9e2 55%, #a9a9a2 100%);
@@ -214,6 +239,8 @@ button { font-family: inherit; cursor: pointer; border: 0; color: inherit; }
       #e11d2e 72% 74%, #fff 74% 75.5%, #1f9d48 75.5% 77.5%, #2a160a 77.5% 100%);
     box-shadow: 0 2px 4px #0008, inset 0 -2px 3px #0005, inset 0 2px 2px #ffffff55; }
   .pc-knob { left: 8px; top: 50%; width: 58px; height: 38px; margin: -19px 0 0 0; }
+  .pc-mount, .pc-cup, .pc-clip { display: none; }
+  .pc-stick { bottom: auto; }
   .pc-fill { top: 0; bottom: 0; left: 0; height: 100%; width: 0; background: linear-gradient(to right, #2fd15a, #f2d21a, #e53935); }
   .hud { gap: 5px; padding-left: 6px; padding-right: 6px; }
   .hud-btn { width: 38px; height: 36px; }
