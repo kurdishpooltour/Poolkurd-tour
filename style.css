@@ -156,7 +156,7 @@ button { font-family: inherit; cursor: pointer; border: 0; color: inherit; }
 .photo-btns { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
 .photo-btns label.btn { display: inline-block; flex-direction: row; font-weight: bold; }
 
-.playfield { flex: 1; display: flex; min-height: 0; padding: 8px; gap: 8px; }
+.playfield { flex: 1; display: flex; min-height: 0; padding: 8px max(8px, env(safe-area-inset-right)) 8px max(8px, env(safe-area-inset-left)); gap: 8px; }  /* keep the cues clear of the iPhone camera cut-out */
 .power, .fine { width: 48px; flex: none; border-radius: 12px; position: relative; overflow: hidden; touch-action: none;
   background: linear-gradient(90deg, #3d220f, #5b3519 50%, #3d220f); border: 2px solid #2e180a;
   box-shadow: inset 0 3px 8px #000c, 0 1px 0 #ffffff22; }
