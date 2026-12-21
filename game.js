@@ -564,7 +564,7 @@ function newGame(mode, vi, net, aiOpp) {
   };
   racks = [new Map(), new Map()];
   updateHUD(); updateSpinUI();
-  showToast(cur().ai ? `${cur().name} breaks` : 'Drag the table to aim · Pull your cue down and let go to shoot', cur().ai ? 2000 : 4500);
+  showToast(cur().ai ? `${cur().name} breaks` : 'Drag the table to aim · Slide down on your rack for power, let go to shoot', cur().ai ? 2000 : 4500);
 }
 const makeAiOpp = v => ({ name: pick(AI_NAMES), group: null, ai: true, cue: CUES[0].id, photo: null, color: pick(AV_COLORS), level: v.level + Math.floor(Math.random() * 4) });
 
@@ -2930,7 +2930,12 @@ canvas.addEventListener('wheel', e => { if (!canAct()) return; e.preventDefault(
 
 // power bar
 // ----- power cues: left = player 1, right = player 2 -----
-const cues = [$('power'), $('power2')].map((el, i) => ({ el, i, knob: el.querySelector('.pc-knob'), stick: el.querySelector('.pc-stick'), fill: el.querySelector('.pc-fill'), shown: -1 }));
+// while it's a player's turn their cue is in their hand (on the table), so their wall rack stands empty and
+// shows a power groove instead; the cue goes back on the rack when the turn passes
+const cues = [$('power'), $('power2')].map((el, i) => {
+  const m = document.createElement('div'); m.className = 'pc-meter'; m.innerHTML = '<i></i><span>POWER</span>'; el.appendChild(m);
+  return { el, i, knob: el.querySelector('.pc-knob'), stick: el.querySelector('.pc-stick'), fill: el.querySelector('.pc-fill'), mfill: m.querySelector('i'), shown: -1 };
+});
 function showPower(pc, v) {
   v = clamp(v || 0, 0, 1);
   if (Math.abs(v - pc.shown) < 0.002) return; pc.shown = v;
@@ -2940,7 +2945,7 @@ function showPower(pc, v) {
   } else {
     const travel = Math.max(0, pc.el.clientHeight - pc.knob.offsetHeight - 12);
     pc.knob.style.transform = `translateY(${v * travel}px)`; pc.fill.style.height = (v * 100) + '%'; pc.fill.style.width = '';
-    if (pc.stick) pc.stick.style.transform = `translate(-50%, ${v * 22}px)`;
+    pc.mfill.style.height = (v * 100) + '%';
   }
 }
 function setPowerUI(v) {
@@ -3405,11 +3410,59 @@ $('quitBtn').onclick = () => {
     { label: 'Leave match', cls: 'red', fn: leaveMatch },
   ]);
 };
-$('cueBtn').onclick = () => {
-  const owned = CUES.filter(c => S.cues.includes(c.id));
-  showModal('Your cues', owned.length > 1 ? '<p>Tap a cue to use it.</p>' : '<p>Buy more cues in the Shop.</p>',
-    owned.map(c => ({ label: (S.cue === c.id ? '✓ ' : '') + c.name, cls: S.cue === c.id ? 'green' : 'gray', fn: () => { S.cue = c.id; save(); if (G) { G.players[0].cue = c.id; setSideCues(); } } })));
-};
+// ----- cue fan: all owned cues open out like a hand of cards from the bottom-left corner -----
+function cueFanOpen() {
+  if ($('cueFan')) return;
+  audio();
+  const owned = CUES.filter(c => S.cues.includes(c.id)), n = owned.length;
+  const el = document.createElement('div'); el.id = 'cueFan';
+  el.innerHTML = `<div class="cf-back"></div><div class="cf-pivot"></div><div class="cf-name"></div>
+    <button class="cf-tab">دارەکان <span>▼</span></button><button class="cf-buy">زیاتر بکڕە</button>`;
+  document.body.appendChild(el);
+  const pivot = el.querySelector('.cf-pivot'), name = el.querySelector('.cf-name');
+  const L = Math.round(Math.min(innerHeight - 120, innerWidth * 0.55, 360));
+  const showName = c => { name.textContent = c.name + (c.id === S.cue ? ' ✓' : ''); };
+  owned.forEach((c, i) => {
+    const a = n > 1 ? 90 + 90 * i / (n - 1) : 135;       // from straight up (90°) to flat out to the right (180°)
+    const b = document.createElement('button'); b.className = 'cf-cue' + (c.id === S.cue ? ' cur' : '');
+    b.style.width = L + 'px'; b.style.backgroundImage = `url(${cueThumb(c)})`;
+    b.style.setProperty('--a', a + 'deg'); b.style.zIndex = 10 + i;
+    b.style.transitionDelay = (i * 22) + 'ms';
+    b.setAttribute('aria-label', c.name);
+    b.onpointerenter = () => showName(c);
+    b.onclick = e => { e.stopPropagation(); pick(c, b); };
+    pivot.appendChild(b);
+  });
+  showName(CUES.find(c => c.id === S.cue) || owned[0]);
+  requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add('open')));
+  sfx('clack', 0.6);
+  function pick(c, b) {
+    if (el.classList.contains('closing')) return;
+    el.querySelectorAll('.cf-cue').forEach(x => x.classList.toggle('cur', x === b));
+    b.classList.add('chosen'); b.style.zIndex = 99; showName(c);
+    S.cue = c.id; save(); if (G) { G.players[0].cue = c.id; setSideCues(); }
+    sfx('cue', 0.4);
+    setTimeout(close, 380);
+  }
+  function close() {
+    if (el.classList.contains('closing')) return;
+    el.classList.add('closing'); el.classList.remove('open');
+    const k = owned.length; el.querySelectorAll('.cf-cue').forEach((x, i) => x.style.transitionDelay = ((k - 1 - i) * 14) + 'ms');
+    setTimeout(() => el.remove(), 420 + k * 14);
+  }
+  el.querySelector('.cf-back').onclick = close;
+  el.querySelector('.cf-tab').onclick = close;
+  el.querySelector('.cf-buy').onclick = () => {
+    close();
+    if (G && !G.over && screen === 'game') {          // in a match: leaving first counts as a loss
+      const paid = G.mode === 'ai' || G.mode === 'online';
+      showModal('Go to the shop?', paid ? '<p>Leaving this match counts as a loss and you lose your entry fee.</p>' : '<p>The match will end.</p>', [
+        { label: 'Stay', cls: 'green' },
+        { label: 'Leave & shop', cls: 'red', fn: () => { if (paid) { S.losses++; S.streak = 0; save(); } G.over = true; musicStop(); if (G.mode === 'online') netLeave(); openMenu('shop'); } }]);
+    } else openMenu('shop');
+  };
+}
+$('cueBtn').onclick = cueFanOpen;
 
 // ----- menu -----
 function renderStats() {
