@@ -22,6 +22,7 @@ const POCKETS = [
 // A ball drops once its centre is this far inside the hole edge (more than about a third of it hangs over).
 const DROP_IN = R * 0.35;
 const LIP_PULL = 1400;                // slow balls hanging over the edge tip into the hole
+const LIP_DROP = 60;                  // ...and below this speed they fall in
 const POCKET_AIM = [
   { x: 5, y: 5 }, { x: TW / 2, y: -5 }, { x: TW - 5, y: 5 },
   { x: 5, y: TH - 5 }, { x: TW / 2, y: TH + 5 }, { x: TW - 5, y: TH - 5 },
@@ -645,6 +646,9 @@ function physicsStep(dt) {
       const dx = p.x - b.x, dy = p.y - b.y, d = Math.hypot(dx, dy);
       if (d < p.h - DROP_IN) { pot(b, p); done = true; break; }
       if (d < p.h) {                   // hanging over the lip: gravity pulls it toward the hole
+        // a slow ball with its centre over the hole can't stay balanced there: it drops in
+        // (otherwise the pull and the pocket jaw can keep it rocking forever and the shot never ends)
+        if (Math.hypot(b.vx, b.vy) < LIP_DROP) { pot(b, p); done = true; break; }
         const pull = LIP_PULL * (1 - d / p.h) * dt;
         b.vx += dx / d * pull; b.vy += dy / d * pull;
       }
