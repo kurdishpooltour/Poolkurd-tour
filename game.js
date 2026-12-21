@@ -3980,24 +3980,27 @@ requestAnimationFrame(frame);
   // all positions below are pixels of the picture (1439 x 701)
   const pic = new Image(); pic.src = 'splash-circus2.webp';
   const IW = 1439, IH = 701, BOX = [430, 105, 1010, 695];          // juggler + title area that must stay on screen
-  const LH = [595.5, 300], RH = [840.5, 300], SH_L = [646, 330], SH_R = [790, 330];   // ball-in-hand spots, shoulders
-  const MID = [[629.5, 198.5], [704.5, 140.5], [803, 180]];         // the high throw passes the spots the balls had in the picture
-  const BODY = [718, 306, 77], BR = 18.5, TRIP = 5500, TOUR = [700, 505, 830, 575];   // TRIP = ms for one full trip of a ball
+  // a real 5-ball cascade: hands take turns, every ball crosses to the other hand on a true gravity parabola
+  const SH_L = [646, 330], SH_R = [790, 330], HY = 304;            // shoulders, hand height
+  const L_OUT = 566, L_IN = 626, R_IN = 810, R_OUT = 870;           // catch on the outside, throw from the inside
+  const BEAT = 0.40, DWELL = 0.56, N = 5;                           // s: one throw every BEAT, a ball rests in a hand for DWELL
+  const FLIGHT = N * BEAT - DWELL, APEX = 168, GRAV = 8 * APEX / (FLIGHT * FLIGHT);   // flight time, peak height, gravity (px/s^2)
+  const BR = 18.5, TOUR = [700, 505, 830, 575];
   const COLS = ['#f05a12', '#ffc21a', '#1fa24a', '#1f6fe0', '#8a2be2'];
-  const cr = (p0, p1, p2, p3, t) => [0, 1].map(k => 0.5 * (2 * p1[k] + (p2[k] - p0[k]) * t
-    + (2 * p0[k] - 5 * p1[k] + 4 * p2[k] - p3[k]) * t * t + (3 * p1[k] - p0[k] - 3 * p2[k] + p3[k]) * t * t * t));
-  const spline = (pts, q) => { const n = pts.length - 1, s = Math.min(n - 1e-6, q * n), i = Math.floor(s), P = k => pts[Math.max(0, Math.min(n, k))];
-    return cr(P(i - 1), P(i), P(i + 1), P(i + 2), s - i); };
-  const frac = v => ((v % 1) + 1) % 1, add = (p, o) => [p[0] + o[0], p[1] + o[1]];
-  // hands scoop: catch high, carry down, swing up and let go. side: +1 left hand, -1 right hand
-  const handOff = (side, u) => [side * 3.5 * Math.sin(2 * Math.PI * u), -7 * Math.cos(2 * Math.PI * u)];
-  const handsAt = G => ({ L: add(LH, handOff(1, frac(G * 5))), R: add(RH, handOff(-1, frac(G * 5 - 3.5))) });
-  const ballAt = p => {                       // one trip of a ball, p = 0..1
-    if (p < 0.2) return { hand: 'L' };                                                   // held in the left glove
-    if (p < 0.7) { const [x, y] = spline([add(LH, handOff(1, 1)), ...MID, add(RH, handOff(-1, 0))], (p - 0.2) / 0.5); return { x, y }; }   // thrown high
-    if (p < 0.85) return { hand: 'R' };                                                  // caught and held in the right glove
-    const q = (p - 0.85) / 0.15, A = add(RH, handOff(-1, 0.75)), B = add(LH, handOff(1, 0));   // passed back behind the body
-    return { x: A[0] + (B[0] - A[0]) * q, y: A[1] + (B[1] - A[1]) * q + Math.sin(Math.PI * q) * 16, behind: true };
+  const sstep = q => q * q * (3 - 2 * q);
+  const handPos = (side, t) => {              // carrying: outside -> dip -> inside, rising into the throw; empty: back out, small lift
+    const per = 2 * BEAT, since = ((t - (side === 'L' ? 0 : BEAT)) % per + per) % per, empty = per - DWELL;
+    const out = side === 'L' ? L_OUT : R_OUT, inn = side === 'L' ? L_IN : R_IN;
+    if (since < empty) { const q = since / empty; return [inn + (out - inn) * sstep(q), HY - 10 * Math.sin(Math.PI * q)]; }
+    const q = (since - empty) / DWELL; return [out + (inn - out) * sstep(q), HY + 20 * Math.sin(Math.PI * q) - 6 * q];
+  };
+  const ballPos = (i, t) => {                 // ball i is thrown on beats i, i+5, i+10 ... by alternating hands
+    const beats = t / BEAT - i, k = Math.floor(beats / N), j = k * N + i, s = (beats - k * N) * BEAT;
+    const from = (j % 2 + 2) % 2 === 0 ? 'L' : 'R', to = from === 'L' ? 'R' : 'L';
+    if (s >= FLIGHT) return { hand: to };
+    const x0 = from === 'L' ? L_IN : R_IN, x1 = to === 'L' ? L_OUT : R_OUT, y0 = HY - 6, y1 = HY - 10;
+    const vy = (y1 - y0 - 0.5 * GRAV * FLIGHT * FLIGHT) / FLIGHT;
+    return { x: x0 + (x1 - x0) * s / FLIGHT, y: y0 + vy * s + 0.5 * GRAV * s * s };
   };
   const arm = (g, sh, h, side) => {
     const w = [h[0] + side * 15, h[1] + 16], cx = (sh[0] + w[0]) / 2 + side * 4, cy = Math.max(sh[1], w[1]);   // wrist, elbow bend
@@ -4036,15 +4039,13 @@ requestAnimationFrame(frame);
     const s = Math.max(Math.min(W / (BOX[2] - BOX[0]), H / (BOX[3] - BOX[1])), W / (IW - 30), H / IH) * d;
     const ox = cv.width / 2 - (BOX[0] + BOX[2]) / 2 * s, oy = -BOX[1] * s;
     g.setTransform(s, 0, 0, s, ox, oy); g.drawImage(pic, 0, 0);
-    const G = (t - t0) / TRIP, hd = handsAt(G), held = {}, free = [];
-    COLS.forEach((col, i) => { const b = ballAt(frac(G + i / COLS.length)); if (b.hand) held[b.hand] = col; else free.push({ ...b, col }); });
-    free.filter(b => b.behind).forEach(b => { g.save(); g.beginPath(); g.rect(0, 0, IW, IH); g.moveTo(BODY[0] + BODY[2], BODY[1]);
-      g.arc(BODY[0], BODY[1], BODY[2], 0, Math.PI * 2, true); g.clip('evenodd'); ball(g, b.x, b.y, b.col); g.restore(); });
+    const ts = (t - t0) / 1000 + 3 * BEAT, hd = { L: handPos('L', ts), R: handPos('R', ts) }, held = {}, free = [];
+    COLS.forEach((col, i) => { const b = ballPos(i, ts); if (b.hand) held[b.hand] = col; else free.push({ ...b, col }); });
     arm(g, SH_L, hd.L, 1); arm(g, SH_R, hd.R, -1);
     for (const [k, side] of [['L', 1], ['R', -1]]) {
       glovePart(g, hd[k], side, false); if (held[k]) ball(g, hd[k][0], hd[k][1], held[k]); glovePart(g, hd[k], side, true);
     }
-    free.filter(b => !b.behind).forEach(b => ball(g, b.x, b.y, b.col));
+    free.forEach(b => ball(g, b.x, b.y, b.col));
     const css = v => v / d + 'px';            // battery right under "Live Tour", touch area over "Tour"
     $('battWrap').style.top = css(oy + 590 * s);
     if (tour) Object.assign(tour.style, { left: css(ox + TOUR[0] * s), top: css(oy + TOUR[1] * s),
