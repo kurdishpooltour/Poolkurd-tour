@@ -546,6 +546,7 @@ function rack(order) {
 
 function newGame(mode, vi, net) {
   const v = VENUES[vi];
+  $('game').dataset.floor = v.rug || '';     // each café has its own floor colour
   G = {
     mode, vi, venue: v, balls: rack(net && net.rack),
     players: net
@@ -1039,6 +1040,10 @@ function aiUpdate(dt) {
 
 // ====================== RENDERING ======================
 const canvas = $('table'), ctx = canvas.getContext('2d');
+// the cue is held above everything on the table and around it, so it is drawn on its own layer on top
+// (it lets touches through to the table)
+const cueLayer = document.createElement('canvas'), cueCtx = cueLayer.getContext('2d');
+cueLayer.id = 'cueLayer'; canvas.after(cueLayer);
 let scale = 1, dpr = 1, rotated = false, padX = 0, padY = 0;
 const isPortrait = () => window.innerHeight > window.innerWidth;
 // screen-space offset -> world-space offset (keeps light & shadows consistent when the table is upright)
@@ -1051,9 +1056,17 @@ function resize() {
   scale = Math.min(w / VW, h / VH);
   dpr = Math.min(window.devicePixelRatio || 1, 2.5);
   // the canvas covers the whole play area (not just the table) so the cue can stick out past the rails
-  padX = (w - VW * scale) / 2; padY = (h - VH * scale) / 2;
-  canvas.style.width = w + 'px'; canvas.style.height = h + 'px';
-  canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr);
+  // ...and reaches out over the whole game screen (under the top bar and the cue racks), so a cue aimed
+  // toward an edge is never cut off at the side of the play area
+  const gr = $('game').getBoundingClientRect(), wr = wrap.getBoundingClientRect();
+  const eL = Math.max(0, wr.left - gr.left), eT = Math.max(0, wr.top - gr.top), eR = Math.max(0, gr.right - wr.right), eB = Math.max(0, gr.bottom - wr.bottom);
+  padX = eL + (w - VW * scale) / 2; padY = eT + (h - VH * scale) / 2;
+  const cw = w + eL + eR, ch = h + eT + eB;
+  canvas.style.left = -eL + 'px'; canvas.style.top = -eT + 'px';
+  canvas.style.width = cw + 'px'; canvas.style.height = ch + 'px';
+  canvas.width = Math.round(cw * dpr); canvas.height = Math.round(ch * dpr);
+  Object.assign(cueLayer.style, { left: canvas.style.left, top: canvas.style.top, width: canvas.style.width, height: canvas.style.height });
+  cueLayer.width = canvas.width; cueLayer.height = canvas.height;
   // spin ball sits in the gap between the two racks, under the middle of the table
   const wx = TW / 2, wy = TH + RAIL + RACK_H / 2 - 1;
   const cx = rotated ? (wy + RAIL) * scale : (wx + RAIL) * scale, cy = rotated ? (WORLD_W - RAIL - wx) * scale : (wy + RAIL) * scale;
@@ -1801,14 +1814,14 @@ function cueFlagSleeve(g, d, X, rad, t0, t1, ems) {
   g.restore();
 }
 const playerCue = p => CUES.find(q => q.id === (p && p.cue)) || CUES[0];
-function drawCue() {
+function drawCue(g = ctx) {
   const c = cueBall(), cue = playerCue(cur());
   const pull = 8 + G.power * 110, L = 640, x0 = R + pull;   // full-length cue (about 2/3 of the table)
-  ctx.save(); ctx.translate(c.x, c.y); ctx.rotate(G.aim + Math.PI);
-  if (!cur().ai) ctx.translate(0, -G.spin.x * R * 0.7);
-  drawFancyCue(ctx, cue, x0, L, 3, 8.5);
-  cueShine(ctx, cue, x0, L, 8.5);
-  ctx.restore();
+  g.save(); g.translate(c.x, c.y); g.rotate(G.aim + Math.PI);
+  if (!cur().ai) g.translate(0, -G.spin.x * R * 0.7);
+  drawFancyCue(g, cue, x0, L, 3, 8.5);
+  cueShine(g, cue, x0, L, 8.5);
+  g.restore();
 }
 
 function drawPowerMeter() {
@@ -1824,9 +1837,29 @@ function drawPowerMeter() {
   ctx.fillText(Math.round(v * 100) + '%', 0, -H / 2 - 5);
   ctx.restore();
 }
+// where the cue is on screen (its two ends, in page pixels), so a tea glass under it can fade
+let cueOver = null;
+function cueScreenLine() {
+  const c = cueBall(), m = cueCtx.getTransform(), b = cueLayer.getBoundingClientRect();
+  const x0 = R + 8 + G.power * 110, L = 640, dx = -Math.cos(G.aim), dy = -Math.sin(G.aim);
+  const toScreen = (x, y) => [b.left + (m.a * x + m.c * y + m.e) / dpr, b.top + (m.b * x + m.d * y + m.f) / dpr];
+  return [toScreen(c.x + dx * x0, c.y + dy * x0), toScreen(c.x + dx * (x0 + L), c.y + dy * (x0 + L))];
+}
+function fadeTeasUnderCue() {
+  teas.forEach(t => {
+    let under = false;
+    if (cueOver) {
+      const r = t.el.getBoundingClientRect(), [[ax, ay], [bx, by]] = cueOver;
+      for (let k = 0; k <= 48 && !under; k++) { const x = ax + (bx - ax) * k / 48, y = ay + (by - ay) * k / 48;
+        under = x > r.left - 4 && x < r.right + 4 && y > r.top - 4 && y < r.bottom + 4; }
+    }
+    if (t.faded !== under) { t.faded = under; t.cv.style.opacity = under ? '0.35' : ''; }
+  });
+}
 function draw() {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, canvas.width, canvas.height);
+  cueCtx.setTransform(1, 0, 0, 1, 0, 0); cueCtx.clearRect(0, 0, cueLayer.width, cueLayer.height);
   const k = scale * dpr;
   const ox = padX * dpr, oy = padY * dpr;
   if (rotated) ctx.setTransform(0, -k, k, 0, ox + RAIL * k, oy + (WORLD_W - RAIL) * k);   // head of table at the bottom
@@ -1847,7 +1880,9 @@ function draw() {
     ctx.save(); ctx.translate(c.x + lx, c.y + ly); if (rotated) ctx.rotate(Math.PI / 2);
     ctx.fillText('✋ drag', 0, 0); ctx.restore();
   }
-  if (aiming && (human || (G.ai && G.ai.stage === 'aim')) && G.drag !== 'cue') drawCue();
+  if (aiming && (human || (G.ai && G.ai.stage === 'aim')) && G.drag !== 'cue') { cueCtx.setTransform(ctx.getTransform()); drawCue(cueCtx); cueOver = cueScreenLine(); }
+  else cueOver = null;
+  fadeTeasUnderCue();
   if (aiming && human && G.drag === 'pull') drawPowerMeter();
   drawSnowPuffs();
 }
@@ -2775,7 +2810,7 @@ function frame(t) {
 // ====================== INPUT ======================
 function toWorld(e) {
   const b = canvas.getBoundingClientRect();
-  const r = { left: b.left + padX, top: b.top + padY, width: b.width - 2 * padX, height: b.height - 2 * padY };
+  const r = { left: b.left + padX, top: b.top + padY, width: (rotated ? WORLD_H : WORLD_W) * scale, height: (rotated ? WORLD_W : WORLD_H) * scale };
   if (rotated) {
     const X = (e.clientX - r.left) / r.width * WORLD_H, Y = (e.clientY - r.top) / r.height * WORLD_W;
     return { x: WORLD_W - RAIL - Y, y: X - RAIL };

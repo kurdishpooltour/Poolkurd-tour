@@ -114,7 +114,21 @@ button { font-family: inherit; cursor: pointer; border: 0; color: inherit; }
   repeating-linear-gradient(90deg, rgba(255,210,160,.035) 0 7px, transparent 7px 19px, rgba(0,0,0,.05) 19px 23px, transparent 23px 41px),
   linear-gradient(90deg, #4a2c19 0 120px, #432716 120px 240px, #4e301b 240px 360px, #3f2414 360px 480px, #48291a 480px 600px) 0 0 / 600px 100%,
   #452817; }
-.hud { display: flex; align-items: center; gap: 8px; padding: max(6px, env(safe-area-inset-top)) 10px 4px;
+/* floors per café: Osman's is the dark brown above; Mam Saywan's family room has lighter honey-oak boards,
+   Mam Rashid's mountain guest hall has old, cool grey-brown walnut boards */
+#game[data-floor="saywan"] { background:
+  radial-gradient(ellipse at 50% 48%, transparent 38%, rgba(30,16,6,.7) 100%),
+  repeating-linear-gradient(90deg, transparent 0 118px, rgba(40,20,8,.5) 118px 120px),
+  repeating-linear-gradient(90deg, rgba(255,225,170,.05) 0 7px, transparent 7px 19px, rgba(0,0,0,.05) 19px 23px, transparent 23px 41px),
+  linear-gradient(90deg, #7d5230 0 120px, #744b2b 120px 240px, #86583a 240px 360px, #6e4628 360px 480px, #7b5131 480px 600px) 0 0 / 600px 100%,
+  #77502f; }
+#game[data-floor="rashid"] { background:
+  radial-gradient(ellipse at 50% 48%, transparent 35%, rgba(10,9,8,.78) 100%),
+  repeating-linear-gradient(90deg, transparent 0 118px, rgba(8,7,6,.6) 118px 120px),
+  repeating-linear-gradient(90deg, rgba(220,215,205,.035) 0 7px, transparent 7px 19px, rgba(0,0,0,.06) 19px 23px, transparent 23px 41px),
+  linear-gradient(90deg, #3d342e 0 120px, #362e29 120px 240px, #423832 240px 360px, #312a25 360px 480px, #3a312b 480px 600px) 0 0 / 600px 100%,
+  #39302a; }
+.hud { position: relative; z-index: 3; display: flex; align-items: center; gap: 8px; padding: max(6px, env(safe-area-inset-top)) 10px 4px;
   background: linear-gradient(rgba(0,0,0,.28), rgba(0,0,0,0)); }
 .hud-btn { width: 46px; height: 40px; flex: none; border-radius: 10px; display: grid; place-items: center;
   background: linear-gradient(#a8743f, #714522); border: 1px solid #4a2a12;
@@ -141,7 +155,7 @@ button { font-family: inherit; cursor: pointer; border: 0; color: inherit; }
 /* Osman's tea: two glasses in the middle of the top bar */
 .teas { flex: none; display: flex; gap: 30px; align-items: flex-end; height: 52px; position: relative; }
 .tea { height: 52px; transform-origin: 50% 85%; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
-.tea canvas { height: 100%; width: auto; display: block; filter: drop-shadow(0 3px 3px #000a); }
+.tea canvas { height: 100%; width: auto; display: block; filter: drop-shadow(0 3px 3px #000a); transition: opacity .2s; }
 .tea.away { visibility: hidden; }
 .osman-hand { position: absolute; left: 0; top: 0; height: 74px; pointer-events: none; z-index: 6; display: none;
   filter: drop-shadow(3px 5px 4px #0009); }
@@ -167,7 +181,7 @@ button { font-family: inherit; cursor: pointer; border: 0; color: inherit; }
 .fine span { writing-mode: horizontal-tb; }
 .fine { background: repeating-linear-gradient(#5b3519 0 6px, #33200e 6px 9px); }
 /* power cue standing on the wood */
-.power-cue { width: 58px; flex: none; position: relative; touch-action: none; cursor: grab; }
+.power-cue { width: 58px; flex: none; position: relative; z-index: 3; touch-action: none; cursor: grab; }
 .pc-stick { position: absolute; left: 50%; top: 4px; bottom: 26px; width: 10px; z-index: 1; transform: translateX(-50%); border-radius: 5px;
   background: linear-gradient(to bottom, #3d8bff 0 6px, #f4f4f4 6px 16px, #f3dcb2 16px 55%, #1a1a1a 55% 56.5%, #6d3f17 56.5% 72%,
     #e11d2e 72% 74%, #fff 74% 75.5%, #1f9d48 75.5% 77.5%, #2a160a 77.5% 100%);
@@ -221,9 +235,10 @@ button { font-family: inherit; cursor: pointer; border: 0; color: inherit; }
 .spin-big .top { top: 6%; left: 50%; transform: translateX(-50%); } .spin-big .bottom { bottom: 6%; left: 50%; transform: translateX(-50%); }
 .spin-big .left { left: 5%; top: 50%; transform: translateY(-50%); } .spin-big .right { right: 5%; top: 50%; transform: translateY(-50%); }
 .spin-actions { display: flex; gap: 10px; }
-.canvas-wrap { flex: 1; position: relative; min-width: 0; min-height: 0; overflow: hidden; }
+.canvas-wrap { flex: 1; position: relative; min-width: 0; min-height: 0; overflow: visible; }
 /* the canvas is taken out of the layout so its size can never stretch the play area */
 #table { display: block; position: absolute; left: 0; top: 0; touch-action: none; }
+#cueLayer { display: block; position: absolute; left: 0; top: 0; z-index: 4; pointer-events: none; }
 .toast { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); background: #000d; border: 2px solid #ffd23f;
   padding: 8px 16px; border-radius: 20px; font-weight: bold; font-size: 15px; opacity: 0; transition: opacity .25s;
   pointer-events: none; text-align: center; max-width: 90%; }
